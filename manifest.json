@@ -1,0 +1,10 @@
+{
+  "name": "Paciência",
+  "short_name": "Paciência",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1b5a9e",
+  "theme_color": "#1b5a9e",
+  "icons": [{ "src": "icone.png", "sizes": "512x512", "type": "image/png" }]
+}
