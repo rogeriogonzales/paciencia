@@ -581,42 +581,114 @@ function vencer() {
         : `<button class="botao forte" data-a="${acao}" data-v="${g.nivel}">Jogar outra</button>${g.nivel < 4 ? `<button class="botao claro" data-a="${acao}" data-v="${g.nivel + 1}">Tentar o nível ${nv[g.nivel + 1].nome}</button>` : ''}`}
         <a class="botao claro" href="#inicio">Início</a></div></div>`, true);
   };
-  if (calmo()) setTimeout(painel, 300); else setTimeout(() => soltarCartas(painel), 350);
+  if (calmo()) return void setTimeout(painel, 300);
+  const espera = setTimeout(() => { festa = null; soltarCartas(painel); }, 350);
+  festa = { parar: () => { clearTimeout(espera); festa = null; } };
 }
-// As cartas saltam da mesa, como nos velhos tempos. Um toque encerra.
+// Como na paciência do computador: as cartas pulam dos quatro montes do alto, do Rei ao Ás,
+// quicam na base da tela e deixam rastro (o quadro nunca é apagado). Um toque encerra.
+// Com o jogo à vista, saem dos naipes; fora dele (Ajustes), é só para ver.
 function soltarCartas(fim) {
-  if ($('jogo').hidden) return;
-  const cv = document.createElement('canvas'), jogo = $('jogo'), R = Math.min(2, devicePixelRatio || 1), W = jogo.clientWidth, H = jogo.clientHeight;
-  cv.id = 'festa'; cv.width = W * R; cv.height = H * R; jogo.append(cv);
-  const x = cv.getContext('2d'); x.scale(R, R);
-  const css = getComputedStyle(document.body), cor = ['--preto', '--verm', '--paus', '--ouros'].map(v => { let k = css.getPropertyValue(v).trim(); return k || '#c8102e'; });
-  const forma = [0, 1, 2, 3].map(n => new Path2D(document.querySelector('#n' + n + ' path').getAttribute('d')));
-  const { w, h } = med, oy = mesa.offsetTop + med.topo, f = colFund();
-  const carta = c => {
-    const k = document.createElement('canvas'); k.width = w * R; k.height = h * R;
-    const p = k.getContext('2d'), n = M.naipe(c); p.scale(R, R);
-    p.fillStyle = '#fff'; p.strokeStyle = 'rgba(0,0,0,.45)'; p.beginPath(); p.roundRect ? p.roundRect(.5, .5, w - 1, h - 1, w * .1) : p.rect(.5, .5, w - 1, h - 1); p.fill(); p.stroke();
-    p.fillStyle = cor[n]; p.font = `700 ${w * .46}px Figtree,Verdana,sans-serif`; p.textBaseline = 'top'; p.fillText(VALORES[M.valor(c)], w * .06, w * .04);
-    p.translate(w * .19, h - w * .72); p.scale(w * .62 / 32, w * .62 / 32); p.fill(forma[n]);
-    return k;
-  };
-  let c = 51, vivas = [], q = 0, acabou = false;
-  const parar = () => { if (acabou) return; acabou = true; clearTimeout(limite); cv.remove(); festa = null; fim && fim(); };
-  const limite = setTimeout(parar, 7000);
-  festa = { parar: () => { fim = null; parar(); } };
-  cv.addEventListener('pointerdown', ev => { ev.preventDefault(); parar(); });
-  const quadro = () => {
+  const noJogo = !$('jogo').hidden && med.w;
+  if (document.hidden) return fim && fim();
+  const W = innerWidth, H = innerHeight, R = Math.min(2, devicePixelRatio || 1);
+  const w = noJogo ? med.w : Math.min(110, W / 5.5), h = w * 1.42;
+  const sobra = mesa.getBoundingClientRect(), f = noJogo ? colFund() : 0;
+  const monteX = n => noJogo ? sobra.left + colX(f + n) : (W - w * 4.36) / 2 + n * w * 1.12;
+  const monteY = noJogo ? sobra.top + med.topo : 20;
+  const caixa = document.createElement('div');
+  caixa.id = 'festa'; caixa.tabIndex = 0;
+  caixa.setAttribute('role', 'button'); caixa.setAttribute('aria-label', 'Toque para continuar');
+  caixa.innerHTML = '<canvas></canvas><p>Toque para continuar</p>';
+  const cv = caixa.firstChild, x = cv.getContext('2d');
+  cv.width = Math.round(W * R); cv.height = Math.round(H * R); cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  x.scale(R, R);
+  document.body.append(caixa); caixa.focus();
+
+  const inicio = performance.now();
+  let acabou = false, pedido = 0;
+  const parar = () => {
     if (acabou) return;
-    if (q++ % 7 === 0 && c >= 0) {
-      const n = M.naipe(c); cartas[c].style.zIndex = 0; cartas[c].classList.remove('aberta');
-      vivas.push({ i: carta(c), x: colX(f + n) + mesa.offsetLeft, y: oy, vx: (Math.random() * 5 + 1.5) * (Math.random() < .5 ? -1 : 1), vy: -Math.random() * 5 }); c--;
-    }
-    for (const v of vivas) { v.x += v.vx; v.y += v.vy; v.vy += .55; if (v.y > H - h) { v.y = H - h; v.vy *= -.78; } x.drawImage(v.i, v.x, v.y, w, h); }
-    vivas = vivas.filter(v => v.x > -w && v.x < W);
-    if (c < 0 && !vivas.length) return parar();
-    requestAnimationFrame(quadro);
+    acabou = true;
+    clearTimeout(limite); cancelAnimationFrame(pedido); caixa.remove();
+    removeEventListener('resize', girou); document.removeEventListener('visibilitychange', escondeu);
+    for (const e of cartas) e.style.visibility = '';
+    festa = null;
+    if (fim) fim();
   };
-  quadro();
+  const limite = setTimeout(parar, 14000);
+  const girou = () => { if (innerWidth !== W) parar(); };
+  const escondeu = () => { if (document.hidden) parar(); };
+  addEventListener('resize', girou); document.addEventListener('visibilitychange', escondeu);
+  // o toque que acabou de fazer a última jogada não pode pular a festa
+  caixa.addEventListener('click', ev => { ev.stopPropagation(); if (performance.now() - inicio > 500) parar(); });
+  caixa.addEventListener('keydown', ev => { ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat && performance.now() - inicio > 500) parar(); });
+  festa = { parar: () => { fim = null; parar(); } };
+
+  desenhosDasCartas(w, h, R).then(desenhos => {
+    if (acabou) return;
+    const poe = (c, px, py) => x.drawImage(desenhos[c], px, py, w, h);
+    if (!noJogo) { x.fillStyle = tema().mesa; x.fillRect(0, 0, W, H); for (let n = 0; n < 4; n++) poe(48 + n, monteX(n), monteY); }
+    const chao = H - h, g = H * 2.2, passo = 1 / 60, sorte = (a, b) => a + Math.random() * (b - a);
+    let c = 51, vivas = [], antes = performance.now(), sobraT = 0, falta = 0, somT = 0;
+    const quadro = agora => {
+      if (acabou) return;
+      // passos fixos: aparelho lento anda um pouco mais devagar, mas o rastro continua contínuo
+      sobraT = Math.min(sobraT + Math.max(0, agora - antes) / 1000, passo * 4); antes = agora;
+      for (; sobraT >= passo; sobraT -= passo) {
+        falta -= passo;
+        if (falta <= 0 && c >= 0) {
+          const n = M.naipe(c), lado = Math.random() < .5 ? -1 : 1;
+          if (noJogo) cartas[c].style.visibility = 'hidden';
+          else if (c > 3) poe(c - 4, monteX(n), monteY);
+          vivas.push({ c, x: monteX(n), y: monteY, vx: lado * sorte(.3, .7) * Math.max(W, 340), vy: -sorte(0, .3) * H });
+          c--; falta += .2;
+        }
+        for (const v of vivas) {
+          v.vy += g * passo; v.x += v.vx * passo; v.y += v.vy * passo;
+          if (v.y > chao) {
+            v.y = chao;
+            const batida = v.vy / H;
+            v.vy *= -sorte(.68, .82);
+            if (batida > .5 && agora - somT > 130) { somT = agora; som('quica', Math.min(1, batida / 2)); }
+          }
+          poe(v.c, v.x, v.y);
+        }
+        vivas = vivas.filter(v => v.x > -w && v.x < W);
+      }
+      if (c < 0 && !vivas.length) return parar();
+      pedido = requestAnimationFrame(quadro);
+    };
+    pedido = requestAnimationFrame(quadro);
+  });
+}
+// As 52 cartas desenhadas uma vez só, iguais às da mesa
+async function desenhosDasCartas(w, h, R) {
+  const css = getComputedStyle(document.body), cor = ['--preto', '--verm', '--paus', '--ouros'].map(v => css.getPropertyValue(v).trim());
+  const forma = [0, 1, 2, 3].map(n => new Path2D(document.querySelector('#n' + n + ' path').getAttribute('d')));
+  const figuras = await Promise.all([...Array(12).keys()].map(async i => {
+    const img = new Image(), v = 10 + Math.floor(i / 4), n = i % 4;
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(figura(v, n & 1).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="232" '));
+    try { await Promise.race([img.decode(), esperar(700).then(() => { throw 0; })]); return img; } catch (e) { return null; } // sem a figura, vai o naipe grande
+  }));
+  return [...Array(52).keys()].map(c => {
+    const k = document.createElement('canvas'), v = M.valor(c), n = M.naipe(c);
+    k.width = Math.ceil(w * R); k.height = Math.ceil(h * R);
+    const p = k.getContext('2d');
+    p.scale(k.width / w, k.height / h);
+    p.fillStyle = '#fff'; p.strokeStyle = 'rgba(0,0,0,.4)'; p.lineWidth = 1;
+    p.beginPath();
+    if (p.roundRect) p.roundRect(.5, .5, w - 1, h - 1, w * .1); else p.rect(.5, .5, w - 1, h - 1);
+    p.fill(); p.stroke();
+    p.fillStyle = cor[n]; p.font = `700 ${w * .46}px Figtree,Verdana,sans-serif`; p.textBaseline = 'alphabetic';
+    if ('letterSpacing' in p) p.letterSpacing = -w * .028 + 'px';
+    p.fillText(VALORES[v], w * .06, h * .02 + w * .39);
+    const naipe = (px, py, lado) => { p.save(); p.translate(px, py); p.scale(lado / 32, lado / 32); p.fill(forma[n]); p.restore(); };
+    naipe(w * .58, h * .035, w * .35);
+    const img = v > 9 && figuras[(v - 10) * 4 + n];
+    if (img) p.drawImage(img, w * .08, h - w * .812, w * .84, w * .812); else naipe(w * .19, h * .94 - w * .62, w * .62);
+    return k;
+  });
 }
 function pararFesta() { if (festa) festa.parar(); }
 
@@ -707,11 +779,14 @@ const TELAS = {
   },
   ajustes() {
     const o = [['quatro', 'Baralho de quatro cores', 'Paus verdes e Ouros azuis, para não confundir os naipes'], ['canhota', 'Monte do lado esquerdo', 'Melhor para quem joga com a mão esquerda'], ['som', 'Efeitos sonoros', 'Cartas deslizando, sinos ao subir um naipe'], ['tempo', 'Mostrar o relógio', 'Desligue para jogar sem pressa']];
-    return topo('Ajustes') + `<div class="corpo duas"><section class="painel"><h2>Jogo</h2>${o.map(([k, t, s]) => `<button class="liga" role="switch" aria-checked="${D.cfg[k]}" data-a="liga" data-v="${k}"><span><b>${t}</b><small>${s}</small></span><i></i></button>`).join('')}</section>
-      <section class="painel"><h2>Música</h2><button class="liga" role="switch" aria-checked="${D.cfg.musica}" data-a="liga" data-v="musica"><span><b>Piano de fundo</b><small>Peças calmas, uma depois da outra</small></span><i></i></button>
+    return topo('Ajustes') + `<div class="corpo duas"><section class="painel"><h2>Jogo</h2>${o.map(([k, t, s]) => `<button class="liga" role="switch" aria-checked="${D.cfg[k]}" data-a="liga" data-v="${k}"><span><b>${t}</b><small>${s}</small></span><i></i></button>`).join('')}
+        <div class="campo"><button class="botao claro" data-a="festa">Ver as cartas pulando</button></div></section>
+      <section class="painel"><h2>Música</h2><button class="liga" role="switch" aria-checked="${D.cfg.musica}" data-a="liga" data-v="musica"><span><b>Música de fundo</b><small>Peças calmas, uma depois da outra</small></span><i></i></button>
         <div class="campo"><label for="a-faixa">Peça</label><select id="a-faixa"><option value="todas">Todas, em sequência</option>${Som.FAIXAS.map(f => `<option value="${f.id}" ${f.id === D.cfg.faixa ? 'selected' : ''}>${f.nome}, ${f.autor}</option>`).join('')}</select></div>
+        <div class="campo"><button class="botao claro" data-a="proxima">Próxima música</button><p class="credito" id="a-tocando" aria-live="polite">${D.cfg.musica && Som.atual() ? 'Tocando agora: ' + Som.atual().nome : ''}</p></div>
         <div class="campo"><label for="a-volume">Volume da música</label><input id="a-volume" type="range" min="0.05" max="1" step="0.05" value="${D.cfg.volume}"></div>
-        <p class="credito">Partituras em domínio público do Mutopia Project, por Keith OHara, Evin Robertson e Tobias Erbsland. Som de piano: Salamander Grand Piano, de Alexander Holm, licença <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p></section>
+        <p class="credito">Seis primeiras peças: partituras em domínio público do Mutopia Project, por Keith OHara, Evin Robertson e Tobias Erbsland. Som de piano: Salamander Grand Piano, de Alexander Holm, licença <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</p>
+        <p class="credito">Outras peças, gravações em domínio público: Frank Levy (Noturnos), Olga Gurevich (Berceuse), Jeannette Fang (Gota d’Água), Donald Betts (Träumerei), Orquestra Sinfônica Nacional Tcheca (Manhã), da Musopen, e V Gao (Für Elise), da Wikimedia Commons.</p></section>
       <section class="painel"><h2>Mesa e baralho</h2><div class="temas">${Lugares.map((l, i) => `<button data-a="tema" data-v="${l.id}" class="${l.id === D.tema ? 'sel' : ''}" style="background:${l.mesa};--verso:${l.verso.replace(/"/g, '&quot;')};--verso-l:${l.versoL}" ${temaLiberado(i) ? '' : 'disabled'}><span class="amostra"><span class="verso"></span></span>${l.nome}${temaLiberado(i) ? '' : `<small>Complete ${Lugares[i - 1].nome}</small>`}</button>`).join('')}</div></section></div>`;
   }
 };
@@ -730,7 +805,8 @@ function mostrar(v) {
   const mudou = tela !== v;
   tela = v;
   if ($('dlg').open) $('dlg').close();
-  if (v !== 'jogo') { pararFesta(); busca++; clearTimeout(vigia); if (G && !D.jogos[G.modo]) G = null; }
+  if (mudou || v !== 'jogo') pararFesta();
+  if (v !== 'jogo') { busca++; clearTimeout(vigia); if (G && !D.jogos[G.modo]) G = null; }
   for (const e of document.querySelectorAll('main')) { e.hidden = e.id !== v; if (e.hidden && e.id !== 'jogo') e.innerHTML = ''; }
   vestir();
   if (v === 'jogo') { desenhar(); vigia = setTimeout(vigiar, 700); }
@@ -759,7 +835,12 @@ const ACOES = {
   },
   jogardia: (v, b) => jogarDia(diaSel, b.dataset.ok),
   liga(v) { D.cfg[v] = !D.cfg[v]; Som.configurar(D.cfg); salvar(); vestir(); redesenhar(); },
-  tema(v) { D.tema = v; salvar(); vestir(); redesenhar(); }
+  tema(v) { D.tema = v; salvar(); vestir(); redesenhar(); },
+  proxima() { D.cfg.musica = true; Som.configurar(D.cfg); Som.proxima(); salvar(); vestir(); redesenhar(); },
+  festa() {
+    if (calmo()) return dialogo('<h2>Animação desligada</h2><p>Este aparelho está com a opção de reduzir movimento ligada. Por isso as cartas ficam paradas.</p><div class="pilha"><button class="botao forte" data-a="fechar">Entendi</button></div>');
+    som('vence'); soltarCartas();
+  }
 };
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-a]');
@@ -774,6 +855,8 @@ document.addEventListener('input', ev => {
   else return;
   Som.configurar(D.cfg); salvar();
 });
+// o nome em Ajustes acompanha a troca de peça
+Som.el.addEventListener('play', () => { const p = $('a-tocando'); if (p) p.textContent = 'Tocando agora: ' + Som.atual().nome; });
 $('b-musica').onclick = () => { D.cfg.musica = !D.cfg.musica; Som.configurar(D.cfg); vestir(); salvar(); };
 $('b-desfazer').onclick = () => { if (!festa) desfazer(); };
 $('b-dica').onclick = () => { if (!festa) pedirDica(); };

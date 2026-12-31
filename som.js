@@ -6,7 +6,14 @@ const Som = (() => {
     { id: 'gym2', nome: 'Gymnopédie nº 2', autor: 'Erik Satie' },
     { id: 'gym3', nome: 'Gymnopédie nº 3', autor: 'Erik Satie' },
     { id: 'arabesque', nome: 'Arabesque nº 1', autor: 'Claude Debussy' },
-    { id: 'bach', nome: 'Prelúdio em Dó maior', autor: 'J. S. Bach' }
+    { id: 'bach', nome: 'Prelúdio em Dó maior', autor: 'J. S. Bach' },
+    { id: 'noturno', nome: 'Noturno op. 9 nº 2', autor: 'Frédéric Chopin' },
+    { id: 'traumerei', nome: 'Träumerei (Devaneio)', autor: 'Robert Schumann' },
+    { id: 'elise', nome: 'Für Elise', autor: 'Ludwig van Beethoven' },
+    { id: 'manha', nome: 'Manhã, de Peer Gynt', autor: 'Edvard Grieg' },
+    { id: 'gota', nome: 'Prelúdio da Gota d’Água', autor: 'Frédéric Chopin' },
+    { id: 'berceuse', nome: 'Berceuse (Canção de ninar)', autor: 'Frédéric Chopin' },
+    { id: 'noturno20', nome: 'Noturno em Dó sustenido menor', autor: 'Frédéric Chopin' }
   ];
   let ctx, saida, ruido;
   function preparar() {
@@ -44,6 +51,7 @@ const Som = (() => {
     sobe: (t, v = 0) => { pousa(t, .35); sino(t + .04, escala(v), .2); }, // cada valor soa uma nota acima
     naipe: t => { for (let i = 0; i < 9; i++) sino(t + .1 + i * .06, escala(i + 3), .16, 1.1); },
     desfaz: t => papel(t, 1200, 3000, .1, .4),
+    quica: (t, forca = 1) => tom(t, 190 + Math.random() * 60, .07, .03 + .07 * forca, 'sine', 90), // carta batendo na base
     nao: t => { tom(t, 170, .08, .35, 'sine', 120); tom(t + .11, 150, .09, .3, 'sine', 105); },
     dica: t => { sino(t, 784, .2); sino(t + .13, 1047, .18); },
     embaralha: t => { for (let i = 0; i < 18; i++) papel(t + i * .045 + Math.random() * .012, 2600 + Math.random() * 1400, 1300, .06, .22 + Math.random() * .15); },
@@ -65,6 +73,14 @@ const Som = (() => {
     if (el.paused) { const p = el.play(); if (p) p.catch(() => { /* o navegador pede outro toque */ }); }
     if (navigator.mediaSession && window.MediaMetadata) try { navigator.mediaSession.metadata = new MediaMetadata({ title: atual().nome, artist: atual().autor }); } catch (e) { /* opcional */ }
   }
+  // passa para a peça seguinte; se havia uma peça fixa escolhida, a escolha anda junto
+  function proxima() {
+    const fixa = FAIXAS.findIndex(f => f.id === cfg.faixa);
+    indice = ((fixa >= 0 ? fixa : indice) + 1) % FAIXAS.length;
+    if (fixa >= 0) cfg.faixa = FAIXAS[indice].id;
+    el.src = 'musica/' + atual().id + '.mp3';
+    tocar();
+  }
   el.addEventListener('ended', () => {
     if (FAIXAS.some(f => f.id === cfg.faixa)) el.currentTime = 0;
     else { indice = (indice + 1) % FAIXAS.length; el.src = 'musica/' + atual().id + '.mp3'; }
@@ -77,5 +93,5 @@ const Som = (() => {
   // navegadores só liberam som depois de um toque da pessoa
   for (const ev of ['pointerup', 'keydown']) addEventListener(ev, () => { gesto = true; if (el.paused) tocar(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) el.pause(); else tocar(); });
-  return { FAIXAS, EFEITOS, efeito, configurar, el };
+  return { FAIXAS, EFEITOS, efeito, configurar, proxima, atual, el };
 })();
